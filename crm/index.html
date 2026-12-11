@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
-<style>[hidden]{display:none!important}body{margin:0}img{max-width:100%}</style>
+<style>[hidden]{display:none!important}body{margin:0}img{max-width:100%}.viewer{position:fixed;inset:0;z-index:1000;background:rgba(18,20,24,.94);display:flex;flex-direction:column}.viewer .vbar{display:flex;gap:12px;align-items:center;padding:10px 16px;background:var(--surface);border-bottom:1px solid var(--line)}.viewer .vbar b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.viewer .vbody{flex:1;overflow:auto;padding:16px;display:flex;flex-direction:column;align-items:center;gap:16px;user-select:none;-webkit-user-select:none}.viewer .vmsg{color:#fff;margin:40px 0}.vpage{position:relative;overflow:hidden;flex-shrink:0;box-shadow:0 2px 12px rgba(0,0,0,.4);background:#fff;max-width:100%}.vpage canvas,.vpage img{display:block;max-width:100%;height:auto;-webkit-user-drag:none}.vwm{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;pointer-events:none;font:600 clamp(13px,2.2vw,22px) system-ui,sans-serif;color:rgba(180,30,30,.14);transform:rotate(-28deg);padding:0 18%}@media print{.viewer{display:none!important}}</style>
 <title>Ako Centric CRM</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1017,8 +1017,8 @@ function vLesson(p,m){
   ${m.sections.length?m.sections.map((x,j)=>`<details class="sec"${j===0?' open':''}><summary><div><h3>${esc(x.title)}</h3>${x.minutes?`<span class="muted">${x.minutes} minutes</span>`:''}</div>${CHEV}</summary><div class="body"><div class="rich">${richText(x.body)||'<p class="muted">No content yet.</p>'}</div>${isAdmin()?`<div class="row"><button class="btn sm" data-act="cur-sec-edit" data-sid="${x.id}">Edit section</button><button class="btn sm ghost danger" data-act="cur-sec-del" data-sid="${x.id}">Delete</button></div>`:''}</div></details>`).join('')
     :`<div class="card empty">This lesson plan has no sections yet.${isAdmin()?' Sections hold the timed parts of the lesson, like a warm-up or a main activity.':''}</div>`}
   ${isAdmin()?'<div><button class="btn" data-act="cur-sec-new">Add section</button></div>':''}
-  <div class="card"><div class="row"><h2>Documents</h2><label class="btn sm right">Upload<input type="file" multiple hidden data-chg="cur-upload"></label></div><p class="sub">Worksheets, slides and handouts for this lesson. Up to 10 MB each.</p>
-    ${m.files.length?`<div class="files">${m.files.map(f=>`<span class="file" title="${esc(f.name)} · ${fmtSize(f.size)}"><span>${esc(f.name)}</span><span class="mini">${fmtSize(f.size)}</span>${f.path?`<button data-act="cur-file-save" data-fid="${f.id}" aria-label="Download ${esc(f.name)}">Save</button>`:''}<button data-act="cur-file-del" data-fid="${f.id}" aria-label="Remove ${esc(f.name)}">✕</button></span>`).join('')}</div>`:'<p class="muted" style="margin:0">No documents yet.</p>'}</div>`;
+  <div class="card"><div class="row"><h2>Documents</h2>${isAdmin()?'<label class="btn sm right">Upload<input type="file" multiple hidden data-chg="cur-upload"></label>':''}</div><p class="sub">${isAdmin()?'Worksheets, slides and handouts for this lesson. Up to 10 MB each. Trainers can view them but not save them.':'Worksheets, slides and handouts for this lesson. Tap View to open one.'}</p>
+    ${m.files.length?`<div class="files">${m.files.map(f=>`<span class="file" title="${esc(f.name)} · ${fmtSize(f.size)}"><span>${esc(f.name)}</span><span class="mini">${fmtSize(f.size)}</span>${f.path?`<button data-act="cur-file-view" data-fid="${f.id}" aria-label="View ${esc(f.name)}">View</button>`:''}${isAdmin()&&f.path?`<button data-act="cur-file-save" data-fid="${f.id}" aria-label="Download ${esc(f.name)}">Save</button>`:''}${isAdmin()?`<button data-act="cur-file-del" data-fid="${f.id}" aria-label="Remove ${esc(f.name)}">✕</button>`:''}</span>`).join('')}</div>`:'<p class="muted" style="margin:0">No documents yet.</p>'}</div>`;
 }
 function openProgForm(p,catId){
   const cur=p?p.catId:(catId||'');const type=p?p.type:(catById(cur)?.type||(ui.cur.tab!=='all'?ui.cur.tab:'course'));
@@ -1479,8 +1479,9 @@ const ACT={
   'cur-sec-new':()=>openSecForm(null),
   'cur-sec-edit':d=>openSecForm(curMod().sections.find(x=>x.id===d.sid)),
   'cur-sec-del':d=>{const m=curMod();const x=m.sections.find(y=>y.id===d.sid);confirmBox(`Delete ${x.title}?`,'This section is removed from the lesson plan.','Delete',()=>{m.sections=m.sections.filter(y=>y!==x);commit('Section deleted')})},
-  'cur-file-save':async d=>{const f=curMod()?.files.find(x=>x.id===d.fid);if(!f?.path)return;const {data,error}=await sb.storage.from('ako-files').download(f.path);if(error){toast('Could not download that document.');return}offerFile(f.name,data)},
-  'cur-file-del':async d=>{const m=curMod();const f=m.files.find(x=>x.id===d.fid);if(f?.path){const {error}=await sb.storage.from('ako-files').remove([f.path]);if(error){toast('Could not remove that document.');return}}const mm=curMod();mm.files=mm.files.filter(x=>x.id!==d.fid);commit('Document removed')},
+  'cur-file-view':d=>{const f=curMod()?.files.find(x=>x.id===d.fid);if(f?.path)viewFile(f)},
+  'cur-file-save':async d=>{if(!isAdmin())return;const f=curMod()?.files.find(x=>x.id===d.fid);if(!f?.path)return;const {data,error}=await sb.storage.from('ako-files').download(f.path);if(error){toast('Could not download that document.');return}offerFile(f.name,data)},
+  'cur-file-del':async d=>{if(!isAdmin())return;const m=curMod();const f=m.files.find(x=>x.id===d.fid);if(f?.path){const {error}=await sb.storage.from('ako-files').remove([f.path]);if(error){toast('Could not remove that document.');return}}const mm=curMod();mm.files=mm.files.filter(x=>x.id!==d.fid);commit('Document removed')},
   'pw-toggle':()=>{const i=$('#lg-pw'),b=$('#lg-eye');if(!i||!b)return;const show=i.type==='password';i.type=show?'text':'password';b.textContent=show?'Hide':'Show';b.setAttribute('aria-pressed',String(show));b.setAttribute('aria-label',show?'Hide password':'Show password');i.focus()},
   'sign-out':async()=>{clearTimeout(syncTimer);if(state&&role&&synced.size)await syncNow().catch(()=>{});if(channel)sb.removeChannel(channel);channel=null;await sb.auth.signOut();role=null;me=null;state=null;synced=new Map();ui.staffLoaded=false;closeModal();render();window.scrollTo(0,0)},
   'pw-change':()=>openModal(`<h2>Change your password</h2><form data-form="pwchange" class="form"><div class="field full"><label for="pm-1">New password</label><input type="password" id="pm-1" name="p1" minlength="8" autocomplete="new-password" required><span class="hint">At least 8 characters.</span></div><div class="field full"><label for="pm-2">Type it again</label><input type="password" id="pm-2" name="p2" minlength="8" autocomplete="new-password" required></div><div class="full foot"><button type="button" class="btn" data-act="modal-close">Cancel</button><button class="btn primary">Save password</button></div></form>`),
@@ -1593,8 +1594,37 @@ function openResched(id){
     <div class="full foot"><button type="button" class="btn" data-act="modal-close">Cancel</button><button class="btn primary">Save</button></div>
   </form>`);
 }
+
+/* View-only document viewer (PDFs drawn page by page, no save button) */
+let pdfjsP=null;
+function loadPdfjs(){return pdfjsP??=new Promise((res,rej)=>{const s=document.createElement('script');s.src='vendor/pdf.min.js';s.onload=()=>{window.pdfjsLib.GlobalWorkerOptions.workerSrc='vendor/pdf.worker.min.js';res(window.pdfjsLib)};s.onerror=()=>{pdfjsP=null;rej(new Error('load'))};document.head.appendChild(s)})}
+async function viewFile(f){
+  document.querySelector('.viewer')?.remove();
+  const wm=`${esc(me?.name||(isAdmin()?'Admin':'Trainer'))} · Ako Centric · Internal use only`;
+  const ov=document.createElement('div');ov.className='viewer';ov.setAttribute('role','dialog');ov.setAttribute('aria-modal','true');ov.setAttribute('aria-label',f.name);
+  ov.innerHTML=`<div class="vbar"><b>${esc(f.name)}</b><span class="mini">View only</span><button class="btn sm right" type="button" data-vclose>Close</button></div><div class="vbody"><p class="vmsg">Opening…</p></div>`;
+  let url=null;const close=()=>{ov.remove();document.removeEventListener('keydown',key);if(url)URL.revokeObjectURL(url)};
+  const key=e=>{if(e.key==='Escape')close();if((e.ctrlKey||e.metaKey)&&/^[sp]$/i.test(e.key))e.preventDefault()};
+  ov.addEventListener('contextmenu',e=>e.preventDefault());ov.addEventListener('dragstart',e=>e.preventDefault());
+  ov.querySelector('[data-vclose]').onclick=close;document.addEventListener('keydown',key);document.body.appendChild(ov);ov.querySelector('[data-vclose]').focus();
+  const body=ov.querySelector('.vbody');const msg=t=>{body.innerHTML=`<p class="vmsg">${t}</p>`};
+  const {data,error}=await sb.storage.from('ako-files').download(f.path);
+  if(!ov.isConnected)return;if(error||!data){msg('Could not open this document. Check your connection and try again.');return}
+  const page=()=>{const d=document.createElement('div');d.className='vpage';d.innerHTML=`<span class="vwm">${wm}</span>`;return d};
+  try{
+    if(/\.pdf$/i.test(f.name)||data.type==='application/pdf'){
+      const lib=await loadPdfjs();const doc=await lib.getDocument({data:new Uint8Array(await data.arrayBuffer())}).promise;if(!ov.isConnected)return;body.innerHTML='';
+      const w=Math.min(body.clientWidth-32,960),dpr=Math.min(window.devicePixelRatio||1,2);
+      for(let i=1;i<=doc.numPages&&ov.isConnected;i++){const pg=await doc.getPage(i);const v0=pg.getViewport({scale:1});const vp=pg.getViewport({scale:w/v0.width*dpr});
+        const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;c.style.width=w+'px';const d=page();d.prepend(c);body.appendChild(d);
+        await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise}
+    }else if(/^image\//.test(data.type)||/\.(png|jpe?g|gif|webp)$/i.test(f.name)){
+      url=URL.createObjectURL(data);body.innerHTML='';const d=page();const im=document.createElement('img');im.src=url;im.alt=f.name;d.prepend(im);body.appendChild(d)
+    }else msg('This type of file can\'t be shown here. Ask an admin for a copy.')
+  }catch(e){msg('Could not open this document.')}
+}
 const CHG={
-  'cur-upload':async el=>{const m0=curMod();if(!m0)return;const mid=m0.id;const recs=[],big=[],failed=[];
+  'cur-upload':async el=>{if(!isAdmin())return;const m0=curMod();if(!m0)return;const mid=m0.id;const recs=[],big=[],failed=[];
     toast('Uploading…');
     for(const file of [...el.files]){if(file.size>MAX_FILE){big.push(file.name);continue}const id=uid();const path=`${mid}/${id}-${file.name.replace(/[^\w.\-]+/g,'_')}`;
       const {error}=await sb.storage.from('ako-files').upload(path,file,{contentType:file.type||'application/octet-stream'});
