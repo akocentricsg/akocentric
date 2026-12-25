@@ -480,7 +480,8 @@ function closedWeeks(st,list){
   const reg=list.filter(x=>x.kind!=='makeup'&&x.key&&x.key[0]!=='M');if(!reg.length)return [];
   const wds=new Set(reg.map(x=>dow(x.date))),have=new Set(list.map(x=>x.date)),out=[];
   const first=reg[0].date,last=list[list.length-1].date;
-  for(let d=first,g=0;d<=last&&g<800;d=addDays(d,1),g++){if(!wds.has(dow(d))||have.has(d))continue;const h=blockedOn(d);if(h)out.push({date:d,name:h.name,kind:h.kind,location:reg[0].location})}
+  for(let d=first,g=0;d<=last&&g<800;d=addDays(d,1),g++){if(!wds.has(dow(d))||have.has(d))continue;const h=blockedOn(d);if(!h)continue;const nx=list.find(x=>x.date>d);const no=nx?(nx.key[0]==='R'?nx.key.slice(1):'Make-up '+nx.key.slice(1)):'';
+    out.push({date:d,name:h.name,kind:h.kind,location:reg[0].location,no,why:(h.kind==='public'?`Centre closed due to ${h.name}`:`Centre closed: ${h.name}`)})}
   return out;
 }
 function blockedOn(d){return state.holidays.find(h=>(h.kind==='public'||h.kind==='adhoc')&&d>=h.date&&d<=(h.end||h.date))}
@@ -1239,7 +1240,7 @@ function vSchedule(){
     <td><select data-chg="sess-status" data-id="${s.id}" aria-label="Student status">${['Scheduled','Present','Absent','Cancelled'].map(o=>opt(o,s.status,o==='Cancelled'?'Not held':o)).join('')}</select></td>
     <td style="text-align:center"><input type="checkbox" data-chg="sess-makeup" data-id="${s.id}" aria-label="Needs a make-up class"${s.makeup?' checked':''}></td>
     <td><div class="row" style="flex-wrap:nowrap">${flags}<button class="btn sm ghost" data-act="sess-resched" data-id="${s.id}">Reschedule</button></div></td></tr>`});
-  const rows=[...list.map((s,k)=>({d:s.date,t:s.start,h:rows0[k]})),...closedRowsFor.map(c=>({d:c.date,t:'',h:`<tr class="closedrow"><td><b>No class</b></td><td>${fmtDw(c.date)}</td><td colspan="7">${chip(c.kind==='public'?'Public holiday':'Centre closed','warn')} ${esc(c.name)}. No lesson this week; the next class continues the lesson order.</td></tr>`}))].sort((a,b)=>a.d===b.d?(a.t<b.t?-1:1):(a.d<b.d?-1:1)).map(x=>x.h);
+  const rows=[...list.map((s,k)=>({d:s.date,t:s.start,h:rows0[k]})),...closedRowsFor.map(c=>({d:c.date,t:'',h:`<tr class="closedrow"><td><b>${c.no?(/^\d/.test(c.no)?'Session ':'')+esc(c.no):'No class'}</b></td><td>${fmtDw(c.date)}</td><td colspan="7"><b>${c.no?(/^\d/.test(c.no)?'Lesson ':'')+esc(c.no)+' – ':''}${esc(c.why)}</b>. No class this week; this lesson moves to the following week.</td></tr>`}))].sort((a,b)=>a.d===b.d?(a.t<b.t?-1:1):(a.d<b.d?-1:1)).map(x=>x.h);
   const pdur=p?.dur||(st.scheduleType==='Weekly Courses'?90:180);
   const pattTxt=p&&p.start?(st.scheduleType==='Weekly Courses'?`Every ${DOWL[p.wd]} · ${slotStr(p.start,plus(p.start,pdur))}`:`Daily · ${slotStr(p.start,plus(p.start,pdur))}`)+` (${pdur} min)${hasCustomSlot(st)?' · custom':''}`:'—';
   return head+tabs+
@@ -1572,11 +1573,11 @@ const ACT={
     const closed=closedWeeks(st,list);
     const y=pdfHeader(doc,'Class schedule',[`Prepared ${fmtD(TODAY)}`]);
     const items=[...list.map(s=>({d:s.date,t:s.start,row:[s.key[0]==='R'?s.key.slice(1):'Make-up '+s.key.slice(1),`${fmtDw(s.date)}
-${slotStr(s.start,s.end)}`,stName(st),st.course,s.location]})),...closed.map(c=>({d:c.date,t:'',closed:true,row:['No class',`${fmtDw(c.date)}
-${c.kind==='public'?'Public holiday':'Centre closed'}`,stName(st),c.name,c.location]}))].sort((a,b)=>a.d===b.d?(a.t<b.t?-1:1):(a.d<b.d?-1:1));
+${slotStr(s.start,s.end)}`,stName(st),st.course,s.location]})),...closed.map(c=>({d:c.date,t:'',closed:true,row:[c.no||'—',`${fmtDw(c.date)}
+No class`,stName(st),`${c.no?(/^\d/.test(c.no)?'Lesson ':'')+c.no+' – ':''}${c.why}`,c.location]}))].sort((a,b)=>a.d===b.d?(a.t<b.t?-1:1):(a.d<b.d?-1:1));
     doc.autoTable({startY:y,head:[['Session #','Time','Student name','Course name','Location']],body:items.map(i=>i.row),styles:{fontSize:9,cellPadding:5},headStyles:{fillColor:[28,36,64]},alternateRowStyles:{fillColor:[244,245,249]},margin:{left:40,right:40},
       didParseCell:h=>{if(h.section==='body'&&items[h.row.index]?.closed){h.cell.styles.fillColor=[253,240,228];h.cell.styles.textColor=[140,62,10];h.cell.styles.fontStyle='bold'}}});
-    if(closed.length){const fy=(doc.lastAutoTable?.finalY||y)+18;doc.setFontSize(9);doc.setTextColor(90,96,104);doc.text('The centre is closed on the dates marked "No class". There is no lesson that week, and lessons continue in order the following week.',40,fy,{maxWidth:515})}
+    if(closed.length){const fy=(doc.lastAutoTable?.finalY||y)+18;doc.setFontSize(9);doc.setTextColor(90,96,104);doc.text('The centre is closed on the dates marked "No class". That lesson moves to the following week, so no lesson is missed.',40,fy,{maxWidth:515})}
     offerFile(`schedule-${st.username}-parents.pdf`,doc.output('arraybuffer'))},
   'hol-filter':d=>{ui.holFilter=d.f;render()},
   'hol-remove':d=>{const h=state.holidays.find(x=>x.id===d.id);if(!h)return;state.holidays=state.holidays.filter(x=>x.id!==d.id);if(h.kind!=='school'){regenAll();commit(`${h.name} removed, schedules updated`)}else commit(`${h.name} removed`)},
