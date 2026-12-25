@@ -476,6 +476,25 @@ const isEndMk=x=>x.makeup&&(x.makeupMode||'end')==='end';
 const newCode=()=>{let c;do{c=String(1000+Math.floor(Math.random()*9000))}while(state.students.some(s=>s.code===c));return c};
 const slotKey=x=>[x.date,x.start,x.location,x.room].join('|');
 /* Weeks with no class because the centre is closed, between a student's first and last class. */
+/* Parent schedule: always one page (sizes shrink for long courses), no trainer or classroom. */
+function parentDoc(st){
+  const list=state.sessions.filter(x=>x.studentId===st.id&&live(x)).sort((a,b)=>a.date===b.date?(a.start<b.start?-1:1):(a.date<b.date?-1:1));
+  const closed=closedWeeks(st,list);const loc=locOf(st);
+  const items=[...list.map(s=>({d:s.date,t:s.start,row:[s.key[0]==='R'?s.key.slice(1):'Make-up '+s.key.slice(1),fmtDw(s.date),slotStr(s.start,s.end),s.location&&s.location!==loc?`${st.course} (at ${s.location})`:st.course]})),
+    ...closed.map(c=>({d:c.date,t:'',closed:true,row:[c.no||'—',fmtDw(c.date),{content:`No class: ${c.why}. ${c.no?(/^\d/.test(c.no)?'Lesson ':'')+c.no+' moves to the following week.':''}`,colSpan:2}]}))].sort((a,b)=>a.d===b.d?(a.t<b.t?-1:1):(a.d<b.d?-1:1));
+  let last=null;
+  for(const [fs,pad] of [[10,5],[9,4],[8.5,3.2],[8,2.6],[7.5,2.2],[7,1.8],[6.5,1.5],[6,1.2]]){
+    const doc=newPdf('portrait');if(!doc)return null;
+    const y=pdfHeader(doc,'Class schedule',[`Student: ${stName(st)}      Course: ${st.course}`,`Location: ${loc}      Prepared ${fmtD(TODAY)}`]);
+    doc.autoTable({startY:y,head:[['Lesson','Date','Time',items.some(i=>!i.closed)?'Course':'']],body:items.map(i=>i.row),styles:{fontSize:fs,cellPadding:pad},headStyles:{fillColor:[28,36,64]},alternateRowStyles:{fillColor:[244,245,249]},margin:{left:40,right:40,bottom:30},
+      columnStyles:{0:{cellWidth:62},1:{cellWidth:110},2:{cellWidth:120}},
+      didParseCell:h=>{if(h.section==='body'&&items[h.row.index]?.closed){h.cell.styles.fillColor=[253,240,228];h.cell.styles.textColor=[140,62,10];h.cell.styles.fontStyle='bold'}}});
+    let endY=doc.lastAutoTable.finalY;
+    if(closed.length){endY+=16;doc.setFontSize(Math.min(9,fs));doc.setTextColor(90,96,104);doc.text('The centre is closed on the dates marked "No class". That lesson moves to the following week, so no lesson is missed.',40,endY,{maxWidth:515})}
+    last={doc,endY};if(doc.getNumberOfPages()===1&&endY<812)return last;
+  }
+  toast('This schedule is very long, so it runs over one page.');return last;
+}
 function closedWeeks(st,list){
   const reg=list.filter(x=>x.kind!=='makeup'&&x.key&&x.key[0]!=='M');if(!reg.length)return [];
   const wds=new Set(reg.map(x=>dow(x.date))),have=new Set(list.map(x=>x.date)),out=[];
@@ -1245,7 +1264,7 @@ function vSchedule(){
   const pattTxt=p&&p.start?(st.scheduleType==='Weekly Courses'?`Every ${DOWL[p.wd]} · ${slotStr(p.start,plus(p.start,pdur))}`:`Daily · ${slotStr(p.start,plus(p.start,pdur))}`)+` (${pdur} min)${hasCustomSlot(st)?' · custom':''}`:'—';
   return head+tabs+
   `<div class="row"><label class="lbl" for="ss">Student</label><select id="ss" data-chg="sched-student" style="width:auto;max-width:100%">${SCHED_TYPES.map(t=>{const g=state.students.filter(s=>s.scheduleType===t);return g.length?`<optgroup label="${t}">${g.map(s=>opt(s.id,st.id,`${stName(s)} — ${s.course}`)).join('')}</optgroup>`:''}).join('')}</select>
-  <div class="row right"><button class="btn" data-act="slot-edit">Change time slot</button><button class="btn" data-act="add-extra">Add make-up class</button><button class="btn" data-act="regen-one">Regenerate</button><button class="btn" data-act="sched-pdf">Export full PDF</button><button class="btn primary" data-act="parent-pdf">Download for parents</button></div></div>
+  <div class="row right"><button class="btn" data-act="slot-edit">Change time slot</button><button class="btn" data-act="add-extra">Add make-up class</button><button class="btn" data-act="regen-one">Regenerate</button><button class="btn" data-act="sched-pdf">Export full PDF</button><button class="btn primary" data-act="parent-pdf">Download for parents (PDF)</button><button class="btn primary" data-act="parent-png">Image for WhatsApp</button></div></div>
   ${st.note?`<div class="notice"><b>Could not schedule.</b><span>${esc(st.note)}</span></div>`:''}
   <div class="card"><div class="summary">
     <div><span class="lbl">Student</span><span class="v">${esc(stName(st))}</span></div><div><span class="lbl">Course</span><span class="v">${esc(st.course)}</span></div><div><span class="lbl">Location</span><span class="v">${esc(locOf(st))}</span></div>
@@ -1568,17 +1587,14 @@ const ACT={
   'slot-edit':()=>{const st=studentById(ui.schedStudent);const weekly=st.scheduleType==='Weekly Courses';
     openModal(`<h2>Time slot for ${esc(stName(st))}</h2><p class="muted" style="margin:0">Past classes with attendance or changes recorded stay as they are. All other classes are rebuilt from the start date.</p><form data-form="slot" class="form"><div class="field full"><label for="sl-start">Start date *</label><input type="date" id="sl-start" name="startDate" value="${esc(st.startDate||'')}" required><span id="sl-hint">${startHint({scheduleType:st.scheduleType,startDate:st.startDate||'',slotDay:st.slotDay??''})}</span></div>${slotFields({slotDay:st.slotDay??'',slotTime:st.slotTime||'',duration:st.duration||''},weekly,'modal')}<div class="full foot"><button type="button" class="btn ghost" data-act="slot-clear">Use automatic slot</button><button type="button" class="btn" data-act="modal-close">Cancel</button><button class="btn primary">Save and regenerate</button></div></form>`)},
   'slot-clear':()=>{const st=studentById(ui.schedStudent);st.slotDay='';st.slotTime='';st.duration=null;closeModal();generateStudent(st);commit(st.note||'Back to an automatic 90-minute slot')},
-  'parent-pdf':()=>{const st=studentById(ui.schedStudent);const doc=newPdf('portrait');if(!doc)return;
-    const list=state.sessions.filter(x=>x.studentId===st.id&&live(x)).sort((a,b)=>a.date===b.date?(a.start<b.start?-1:1):(a.date<b.date?-1:1));
-    const closed=closedWeeks(st,list);
-    const y=pdfHeader(doc,'Class schedule',[`Prepared ${fmtD(TODAY)}`]);
-    const items=[...list.map(s=>({d:s.date,t:s.start,row:[s.key[0]==='R'?s.key.slice(1):'Make-up '+s.key.slice(1),`${fmtDw(s.date)}
-${slotStr(s.start,s.end)}`,stName(st),st.course,s.location]})),...closed.map(c=>({d:c.date,t:'',closed:true,row:[c.no||'—',`${fmtDw(c.date)}
-No class`,stName(st),`${c.no?(/^\d/.test(c.no)?'Lesson ':'')+c.no+' – ':''}${c.why}`,c.location]}))].sort((a,b)=>a.d===b.d?(a.t<b.t?-1:1):(a.d<b.d?-1:1));
-    doc.autoTable({startY:y,head:[['Session #','Time','Student name','Course name','Location']],body:items.map(i=>i.row),styles:{fontSize:9,cellPadding:5},headStyles:{fillColor:[28,36,64]},alternateRowStyles:{fillColor:[244,245,249]},margin:{left:40,right:40},
-      didParseCell:h=>{if(h.section==='body'&&items[h.row.index]?.closed){h.cell.styles.fillColor=[253,240,228];h.cell.styles.textColor=[140,62,10];h.cell.styles.fontStyle='bold'}}});
-    if(closed.length){const fy=(doc.lastAutoTable?.finalY||y)+18;doc.setFontSize(9);doc.setTextColor(90,96,104);doc.text('The centre is closed on the dates marked "No class". That lesson moves to the following week, so no lesson is missed.',40,fy,{maxWidth:515})}
-    offerFile(`schedule-${st.username}-parents.pdf`,doc.output('arraybuffer'))},
+  'parent-pdf':()=>{const st=studentById(ui.schedStudent);const r=parentDoc(st);if(r)offerFile(`schedule-${st.username}-parents.pdf`,r.doc.output('arraybuffer'))},
+  'parent-png':async()=>{const st=studentById(ui.schedStudent);const r=parentDoc(st);if(!r)return;toast('Making the image…');
+    try{const lib=await loadPdfjs();const pdf=await lib.getDocument({data:new Uint8Array(r.doc.output('arraybuffer'))}).promise;const pg=await pdf.getPage(1);
+      const k=2.5,vp=pg.getViewport({scale:k});const cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;const cx=cv.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,cv.width,cv.height);
+      await pg.render({canvasContext:cx,viewport:vp}).promise;
+      const h=Math.min(cv.height,Math.ceil((r.endY+28)*k));const out=document.createElement('canvas');out.width=cv.width;out.height=h;out.getContext('2d').drawImage(cv,0,0);
+      const blob=await new Promise(res=>out.toBlob(res,'image/png'));offerFile(`schedule-${st.username}-parents.png`,blob)}
+    catch(e){toast('Could not make the image. Use the PDF instead.')}},
   'hol-filter':d=>{ui.holFilter=d.f;render()},
   'hol-remove':d=>{const h=state.holidays.find(x=>x.id===d.id);if(!h)return;state.holidays=state.holidays.filter(x=>x.id!==d.id);if(h.kind!=='school'){regenAll();commit(`${h.name} removed, schedules updated`)}else commit(`${h.name} removed`)},
   'regen-all':()=>{regenAll();commit('All schedules regenerated')},
