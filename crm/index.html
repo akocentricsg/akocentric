@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
-<style>[hidden]{display:none!important}body{margin:0}img{max-width:100%}.viewer{position:fixed;inset:0;z-index:1000;background:rgba(18,20,24,.94);display:flex;flex-direction:column}.viewer .vbar{display:flex;gap:12px;align-items:center;padding:10px 16px;background:var(--surface);border-bottom:1px solid var(--line)}.viewer .vbar b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.viewer .vbody{flex:1;overflow:auto;padding:16px;display:flex;flex-direction:column;align-items:center;gap:16px;user-select:none;-webkit-user-select:none}.viewer .vmsg{color:#fff;margin:40px 0}.vpage{position:relative;overflow:hidden;flex-shrink:0;box-shadow:0 2px 12px rgba(0,0,0,.4);background:#fff;max-width:100%}.vpage canvas,.vpage img{display:block;max-width:100%;height:auto;-webkit-user-drag:none}.vwm{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;pointer-events:none;font:600 clamp(13px,2.2vw,22px) system-ui,sans-serif;color:rgba(180,30,30,.14);transform:rotate(-28deg);padding:0 18%}@media print{.viewer{display:none!important}}.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.pgrid img{width:100%;height:120px;object-fit:cover;border-radius:8px;background:var(--line)}.ph-item{display:flex;flex-direction:column;gap:6px}.tagbtn{font:inherit;font-size:12px;padding:4px 10px;min-height:30px;border-radius:15px;border:1px solid var(--line);background:var(--surface);cursor:pointer}.tagbtn.on{background:var(--accent);color:var(--accent-ink,#fff);border-color:transparent}.mailbody{white-space:pre-line;font-size:14px;line-height:1.55;background:var(--sunken);border:1px solid var(--line);border-radius:8px;padding:14px}</style>
+<style>[hidden]{display:none!important}body{margin:0}img{max-width:100%}.viewer{position:fixed;inset:0;z-index:1000;background:rgba(18,20,24,.94);display:flex;flex-direction:column}.viewer .vbar{display:flex;gap:12px;align-items:center;padding:10px 16px;background:var(--surface);border-bottom:1px solid var(--line)}.viewer .vbar b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.viewer .vbody{flex:1;overflow:auto;padding:16px;display:flex;flex-direction:column;align-items:center;gap:16px;user-select:none;-webkit-user-select:none}.viewer .vmsg{color:#fff;margin:40px 0}.vpage{position:relative;overflow:hidden;flex-shrink:0;box-shadow:0 2px 12px rgba(0,0,0,.4);background:#fff;max-width:100%}.vpage canvas,.vpage img{display:block;max-width:100%;height:auto;-webkit-user-drag:none}.vwm{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;pointer-events:none;font:600 clamp(13px,2.2vw,22px) system-ui,sans-serif;color:rgba(180,30,30,.14);transform:rotate(-28deg);padding:0 18%}@media print{.viewer{display:none!important}}.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.pgrid img{width:100%;height:120px;object-fit:cover;border-radius:8px;background:var(--line)}.ph-item{display:flex;flex-direction:column;gap:6px}.tagbtn{font:inherit;font-size:12px;padding:4px 10px;min-height:30px;border-radius:15px;border:1px solid var(--line);background:var(--surface);cursor:pointer}.tagbtn.on{background:var(--accent);color:var(--accent-ink,#fff);border-color:transparent}.mailbody{white-space:pre-line;font-size:14px;line-height:1.55;background:var(--sunken);border:1px solid var(--line);border-radius:8px;padding:14px}tr.closedrow td{background:#FDF0E4;color:#8C3E0A}</style>
 <title>Ako Centric CRM</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -475,6 +475,14 @@ const keyLabel=k=>k[0]==='R'?'#'+k.slice(1):'Make-up '+k.slice(1);
 const isEndMk=x=>x.makeup&&(x.makeupMode||'end')==='end';
 const newCode=()=>{let c;do{c=String(1000+Math.floor(Math.random()*9000))}while(state.students.some(s=>s.code===c));return c};
 const slotKey=x=>[x.date,x.start,x.location,x.room].join('|');
+/* Weeks with no class because the centre is closed, between a student's first and last class. */
+function closedWeeks(st,list){
+  const reg=list.filter(x=>x.kind!=='makeup'&&x.key&&x.key[0]!=='M');if(!reg.length)return [];
+  const wds=new Set(reg.map(x=>dow(x.date))),have=new Set(list.map(x=>x.date)),out=[];
+  const first=reg[0].date,last=list[list.length-1].date;
+  for(let d=first,g=0;d<=last&&g<800;d=addDays(d,1),g++){if(!wds.has(dow(d))||have.has(d))continue;const h=blockedOn(d);if(h)out.push({date:d,name:h.name,kind:h.kind,location:reg[0].location})}
+  return out;
+}
 function blockedOn(d){return state.holidays.find(h=>(h.kind==='public'||h.kind==='adhoc')&&d>=h.date&&d<=(h.end||h.date))}
 function schoolHolOn(d){return state.holidays.find(h=>h.kind==='school'&&d>=h.date&&d<=(h.end||h.date))}
 function normLoc(t){const n=norm(t);const hit=state.locations.find(l=>{const k=norm(l).split(/[\s(]/)[0];return k&&n.includes(k)});return hit||(t||'').trim()||state.locations[0]||'Ad-hoc'}
@@ -1223,13 +1231,15 @@ function vSchedule(){
   const list=state.sessions.filter(x=>x.studentId===st.id).sort((a,b)=>a.date===b.date?(a.start<b.start?-1:1):(a.date<b.date?-1:1));
   const mates=[...new Set(state.sessions.filter(x=>x.groupId===st.pattern?.groupId&&x.studentId&&x.studentId!==st.id).map(x=>x.studentId))].map(id=>stName(studentById(id)));
   const p=st.pattern;const regTrainer=list[0]?.trainerId;
-  const rows=list.map(s=>{const past=s.date<TODAY;
+  const closedRowsFor=closedWeeks(st,list.filter(live));
+  const rows0=list.map(s=>{const past=s.date<TODAY;
     const flags=[s.kind==='makeup'?chip((s.mode==='join'?'Joined class':'Make-up session')+' · for '+(s.forLabel||''),'accent'):'',s.makeup&&s.makeupMode==='pending'?chip('Make-up to arrange','warn'):'',s.makeup&&['one','join'].includes(s.makeupMode)?chip('Make-up booked','warn'):'',s.key[0]==='M'?chip(s.makeupFor==='Extra class'?'Extra class':'Make-up for '+s.makeupFor,'accent'):'',s.manual?chip('Moved','info'):'',s.conflict?chip('Room clash','bad'):'',s.status==='Cancelled'?chip('Not held: '+(s.reason||'—'),'bad'):'',schoolHolOn(s.date)?chip('School holiday','good'):''].join(' ');
     return `<tr class="${past?'past':''} ${s.status==='Cancelled'?'cancel':''}"><td><b>${s.key[0]==='R'?'Session '+s.key.slice(1):'Make-up '+s.key.slice(1)}</b></td><td>${fmtDw(s.date)}</td><td>${slotStr(s.start,s.end)}</td><td>${esc(s.room)}</td><td>${esc(trainerName(s.trainerId))}</td>
     <td><select data-chg="sess-override" data-id="${s.id}" aria-label="Override trainer">${trainerOpts(s.override,'No override')}</select></td>
     <td><select data-chg="sess-status" data-id="${s.id}" aria-label="Student status">${['Scheduled','Present','Absent','Cancelled'].map(o=>opt(o,s.status,o==='Cancelled'?'Not held':o)).join('')}</select></td>
     <td style="text-align:center"><input type="checkbox" data-chg="sess-makeup" data-id="${s.id}" aria-label="Needs a make-up class"${s.makeup?' checked':''}></td>
     <td><div class="row" style="flex-wrap:nowrap">${flags}<button class="btn sm ghost" data-act="sess-resched" data-id="${s.id}">Reschedule</button></div></td></tr>`});
+  const rows=[...list.map((s,k)=>({d:s.date,t:s.start,h:rows0[k]})),...closedRowsFor.map(c=>({d:c.date,t:'',h:`<tr class="closedrow"><td><b>No class</b></td><td>${fmtDw(c.date)}</td><td colspan="7">${chip(c.kind==='public'?'Public holiday':'Centre closed','warn')} ${esc(c.name)}. No lesson this week; the next class continues the lesson order.</td></tr>`}))].sort((a,b)=>a.d===b.d?(a.t<b.t?-1:1):(a.d<b.d?-1:1)).map(x=>x.h);
   const pdur=p?.dur||(st.scheduleType==='Weekly Courses'?90:180);
   const pattTxt=p&&p.start?(st.scheduleType==='Weekly Courses'?`Every ${DOWL[p.wd]} · ${slotStr(p.start,plus(p.start,pdur))}`:`Daily · ${slotStr(p.start,plus(p.start,pdur))}`)+` (${pdur} min)${hasCustomSlot(st)?' · custom':''}`:'—';
   return head+tabs+
@@ -1559,9 +1569,14 @@ const ACT={
   'slot-clear':()=>{const st=studentById(ui.schedStudent);st.slotDay='';st.slotTime='';st.duration=null;closeModal();generateStudent(st);commit(st.note||'Back to an automatic 90-minute slot')},
   'parent-pdf':()=>{const st=studentById(ui.schedStudent);const doc=newPdf('portrait');if(!doc)return;
     const list=state.sessions.filter(x=>x.studentId===st.id&&live(x)).sort((a,b)=>a.date===b.date?(a.start<b.start?-1:1):(a.date<b.date?-1:1));
+    const closed=closedWeeks(st,list);
     const y=pdfHeader(doc,'Class schedule',[`Prepared ${fmtD(TODAY)}`]);
-    pdfTable(doc,y,['Session #','Time','Student name','Course name','Location'],list.map(s=>[s.key[0]==='R'?s.key.slice(1):'Make-up '+s.key.slice(1),`${fmtDw(s.date)}
-${slotStr(s.start,s.end)}`,stName(st),st.course,s.location]));
+    const items=[...list.map(s=>({d:s.date,t:s.start,row:[s.key[0]==='R'?s.key.slice(1):'Make-up '+s.key.slice(1),`${fmtDw(s.date)}
+${slotStr(s.start,s.end)}`,stName(st),st.course,s.location]})),...closed.map(c=>({d:c.date,t:'',closed:true,row:['No class',`${fmtDw(c.date)}
+${c.kind==='public'?'Public holiday':'Centre closed'}`,stName(st),c.name,c.location]}))].sort((a,b)=>a.d===b.d?(a.t<b.t?-1:1):(a.d<b.d?-1:1));
+    doc.autoTable({startY:y,head:[['Session #','Time','Student name','Course name','Location']],body:items.map(i=>i.row),styles:{fontSize:9,cellPadding:5},headStyles:{fillColor:[28,36,64]},alternateRowStyles:{fillColor:[244,245,249]},margin:{left:40,right:40},
+      didParseCell:h=>{if(h.section==='body'&&items[h.row.index]?.closed){h.cell.styles.fillColor=[253,240,228];h.cell.styles.textColor=[140,62,10];h.cell.styles.fontStyle='bold'}}});
+    if(closed.length){const fy=(doc.lastAutoTable?.finalY||y)+18;doc.setFontSize(9);doc.setTextColor(90,96,104);doc.text('The centre is closed on the dates marked "No class". There is no lesson that week, and lessons continue in order the following week.',40,fy,{maxWidth:515})}
     offerFile(`schedule-${st.username}-parents.pdf`,doc.output('arraybuffer'))},
   'hol-filter':d=>{ui.holFilter=d.f;render()},
   'hol-remove':d=>{const h=state.holidays.find(x=>x.id===d.id);if(!h)return;state.holidays=state.holidays.filter(x=>x.id!==d.id);if(h.kind!=='school'){regenAll();commit(`${h.name} removed, schedules updated`)}else commit(`${h.name} removed`)},
