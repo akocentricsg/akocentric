@@ -1608,7 +1608,11 @@ No class`,stName(st),`${c.no?(/^\d/.test(c.no)?'Lesson ':'')+c.no+' – ':''}${c
   'sched-pdf':()=>{const st=studentById(ui.schedStudent);const doc=newPdf();if(!doc)return;
     const list=state.sessions.filter(x=>x.studentId===st.id).sort((a,b)=>a.date<b.date?-1:1);
     const y=pdfHeader(doc,'Class schedule',[`Student: ${stName(st)}      Course: ${st.course}      Location: ${locOf(st)}`,`Trainer: ${trainerName(list[0]?.trainerId)}      Parent: ${st.parentName} (${st.phone})`]);
-    pdfTable(doc,y,['Session #','Date','Time slot','Classroom','Trainer','Make-up class','Status'],list.map(s=>[s.key[0]==='R'?s.key.slice(1):'Make-up '+s.key.slice(1)+(s.makeupFor?` (for ${s.makeupFor})`:''),fmtDw(s.date),slotStr(s.start,s.end),s.room,trainerName(effTrainer(s)),s.makeup?'Yes':'',s.status==='Cancelled'?'Not held: '+s.reason:s.status]));
+    const closed=closedWeeks(st,list.filter(live));
+    const items=[...list.map(s=>({d:s.date,t:s.start,row:[s.key[0]==='R'?s.key.slice(1):'Make-up '+s.key.slice(1)+(s.makeupFor?` (for ${s.makeupFor})`:''),fmtDw(s.date),slotStr(s.start,s.end),s.room,trainerName(effTrainer(s)),s.makeup?'Yes':'',s.status==='Cancelled'?'Not held: '+s.reason:s.status]})),
+      ...closed.map(c=>({d:c.date,t:'',closed:true,row:[c.no||'—',fmtDw(c.date),'No class','','','',`${c.no?(/^\d/.test(c.no)?'Lesson ':'')+c.no+' – ':''}${c.why}`]}))].sort((a,b)=>a.d===b.d?(a.t<b.t?-1:1):(a.d<b.d?-1:1));
+    doc.autoTable({startY:y,head:[['Session #','Date','Time slot','Classroom','Trainer','Make-up class','Status']],body:items.map(i=>i.row),styles:{fontSize:9,cellPadding:5},headStyles:{fillColor:[28,36,64]},alternateRowStyles:{fillColor:[244,245,249]},margin:{left:40,right:40},
+      didParseCell:h=>{if(h.section==='body'&&items[h.row.index]?.closed){h.cell.styles.fillColor=[253,240,228];h.cell.styles.textColor=[140,62,10];h.cell.styles.fontStyle='bold'}}});
     offerFile(`schedule-${st.username}.pdf`,doc.output('arraybuffer'))},
   'trial-gen':d=>{const l=leadById(d.id);const old=state.sessions.find(x=>x.leadId===l.id);if(old)old.manual=false;generateTrial(l);commit('Trial class scheduled')},
   'trial-pdf':()=>{const doc=newPdf();if(!doc)return;const list=state.sessions.filter(x=>x.kind==='trial').sort((a,b)=>a.date<b.date?-1:1);
